@@ -1,1 +1,370 @@
-ggdsgwyws
+<!-- START BLOK 2 -->
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1620">
+<title>Fantasy Siatkówka Polska</title>
+
+<script>
+  // ╔══════════════════════════════════════════════════════════════╗
+  // ║  WKLEJ TUTAJ SWOJE DANE Z SUPABASE (Settings -> API Keys)    ║
+  // ╚══════════════════════════════════════════════════════════════╝
+  const SUPABASE_URL = "https://cjqgdsmxiczwpvomgdlo.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_CMAC9SUN0tixwaWoI99UjQ_6OkGZx1h"; // klucz publishable lub anon, NIGDY secret / service_role
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style type="text/tailwindcss">
+  @theme {
+    --color-hall: #0b1620;
+    --color-panel: #13232f;
+    --color-line: #26404f;
+    --color-mute: #9db2bf;
+    --color-court: #a8482a;
+    --color-ball: #ffd02e;
+    --color-libero: #2f7fd6;
+    --font-sans: "Barlow", system-ui, sans-serif;
+    --font-head: "Barlow Condensed", "Arial Narrow", sans-serif;
+  }
+  @layer base {
+    [hidden] { display: none !important; }
+    body { @apply bg-hall text-white font-sans antialiased; }
+    button { @apply cursor-pointer disabled:cursor-not-allowed; }
+    :focus-visible { outline: 3px solid var(--color-ball); outline-offset: 2px; }
+  }
+  @layer components {
+    .field { @apply w-full rounded-lg bg-panel border border-line px-4 py-3 text-base text-white placeholder:text-mute; }
+    .primary { @apply w-full rounded-lg bg-ball text-hall font-head font-bold text-xl py-3 disabled:bg-line disabled:text-mute; }
+    .tab { @apply flex-1 py-3 font-head font-semibold text-lg text-mute border-t-2 border-transparent; }
+    .tab[aria-selected="true"] { @apply text-ball border-ball; }
+    dialog.sheet { @apply fixed inset-x-0 bottom-0 top-auto m-0 mx-auto w-full max-w-md max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-panel text-white p-4; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+    dialog.sheet::backdrop { background: rgb(0 0 0 / .65); }
+  }
+</style>
+</head>
+
+<body class="min-h-dvh">
+<main class="mx-auto w-full max-w-md">
+
+  <!-- LOGOWANIE / REJESTRACJA -->
+  <section id="authView" hidden class="min-h-dvh flex flex-col justify-center px-6 py-10">
+    <h1 class="font-head font-bold text-5xl leading-none">Fantasy<br><span class="text-ball">Siatkówka</span><br>Polska</h1>
+    <p class="mt-4 text-mute">Zbuduj siódemkę za 100 mln i zdobywaj punkty za prawdziwe mecze.</p>
+    <form id="authForm" class="mt-8 space-y-3">
+      <label class="block"><span class="text-sm text-mute">E-mail</span>
+        <input id="email" class="field mt-1" type="email" autocomplete="email" required></label>
+      <label class="block"><span class="text-sm text-mute">Hasło (min. 6 znaków)</span>
+        <input id="password" class="field mt-1" type="password" minlength="6" autocomplete="current-password" required></label>
+      <p id="authMsg" role="alert" class="text-sm text-ball min-h-5"></p>
+      <button id="authBtn" class="primary">Zaloguj się</button>
+    </form>
+    <button id="authSwitch" class="mt-4 py-2 text-mute underline underline-offset-4">Nie masz konta? Zarejestruj się</button>
+  </section>
+
+  <!-- APLIKACJA -->
+  <section id="appView" hidden class="pb-24">
+    <header class="flex items-center justify-between px-4 pt-4 pb-2">
+      <p class="font-head font-bold text-xl">Fantasy <span class="text-ball">Siatkówka</span></p>
+      <button id="logout" class="py-2 text-sm text-mute underline underline-offset-4">Wyloguj</button>
+    </header>
+
+    <!-- MÓJ SKŁAD -->
+    <div id="squadTab" class="px-4">
+      <p id="lockBanner" hidden class="mb-3 rounded-lg bg-ball text-hall font-semibold px-4 py-3">Kolejka trwa – transfery zablokowane</p>
+      <label class="block"><span class="text-sm text-mute">Nazwa drużyny</span>
+        <input id="teamName" class="field mt-1 font-head font-semibold text-xl" maxlength="30" placeholder="np. Blok Marzeń"></label>
+
+      <div class="mt-3 flex items-end justify-between">
+        <p><span class="text-sm text-mute">Zostało w budżecie</span><br><span id="budgetLeft" class="font-head font-bold text-3xl tabular-nums"></span></p>
+        <p class="text-right"><span class="text-sm text-mute">Punkty drużyny</span><br><span id="myPoints" class="font-head font-bold text-3xl tabular-nums"></span></p>
+      </div>
+      <div class="mt-2 h-1.5 rounded-full bg-line overflow-hidden"><div id="budgetBar" class="h-full bg-ball"></div></div>
+
+      <!-- boisko: siatka u góry, libero w innej koszulce -->
+      <div class="mt-4 rounded-xl border-4 border-white/85 bg-court overflow-hidden">
+        <div class="h-3 border-b-2 border-white" style="background:repeating-linear-gradient(90deg,#0b1620 0 1px,transparent 1px 8px),repeating-linear-gradient(0deg,#0b1620 0 1px,transparent 1px 6px),#d9e2e7"></div>
+        <div id="frontRow" class="grid grid-cols-3 gap-2 p-2 pt-3 border-b-2 border-white/60"></div>
+        <div id="backRow" class="grid grid-cols-3 gap-2 p-2 pt-3"></div>
+        <div id="liberoRow" class="grid grid-cols-3 gap-2 px-2 pb-3"></div>
+      </div>
+      <p class="mt-2 text-sm text-mute">Dotknij miejsca na boisku, aby wybrać zawodnika lub kapitana (punkty x2). Maksymalnie 3 z jednego klubu.</p>
+
+      <p id="saveMsg" role="status" class="mt-3 min-h-6 text-sm"></p>
+      <button id="saveBtn" class="primary">Zapisz drużynę</button>
+    </div>
+
+    <!-- TABELA LIGI -->
+    <div id="leagueTab" hidden class="px-4">
+      <h2 class="font-head font-bold text-3xl">Tabela ligi</h2>
+      <p class="text-sm text-mute">Dotknij drużyny, aby zobaczyć jej skład.</p>
+      <ol id="leagueList" class="mt-3 divide-y divide-line"></ol>
+    </div>
+
+    <nav role="tablist" class="fixed bottom-0 inset-x-0 bg-hall border-t border-line" style="padding-bottom:env(safe-area-inset-bottom)">
+      <div class="mx-auto max-w-md flex">
+        <button id="tabSquad" class="tab" role="tab" aria-selected="true">Mój skład</button>
+        <button id="tabLeague" class="tab" role="tab" aria-selected="false">Tabela ligi</button>
+      </div>
+    </nav>
+  </section>
+
+  <p id="fatal" hidden class="m-6 rounded-lg bg-panel border border-line p-4"></p>
+</main>
+
+<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle">
+  <div class="flex items-center justify-between gap-4">
+    <h2 id="sheetTitle" class="font-head font-bold text-2xl min-w-0 break-words"></h2>
+    <button id="sheetClose" class="shrink-0 py-2 px-3 text-mute underline underline-offset-4">Zamknij</button>
+  </div>
+  <div id="sheetBody" class="mt-3"></div>
+</dialog>
+
+<script>
+const BUDGET = 100, MAX_PER_CLUB = 3;
+const SLOTS = [
+  { pos: "Przyjmujący",  row: "frontRow" },
+  { pos: "Środkowy",     row: "frontRow" },
+  { pos: "Atakujący",    row: "frontRow" },
+  { pos: "Rozgrywający", row: "backRow" },
+  { pos: "Środkowy",     row: "backRow" },
+  { pos: "Przyjmujący",  row: "backRow" },
+  { pos: "Libero",       row: "liberoRow" },
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const mln = n => Number(n).toLocaleString("pl-PL", { maximumFractionDigits: 1 }) + " mln";
+const surname = name => name.split(" ").slice(1).join(" ") || name;
+
+let db, user = null, players = new Map(), myTeam = null, locked = false;
+let squad = Array(7).fill(null), captain = null, signUpMode = false, saving = false, league = [];
+
+// ---------- START ----------
+if (SUPABASE_URL.startsWith("WKLEJ") || SUPABASE_ANON_KEY.startsWith("WKLEJ")) {
+  fatal("Uzupełnij SUPABASE_URL i SUPABASE_ANON_KEY na górze pliku index.html.");
+} else if (!window.supabase) {
+  fatal("Nie udało się wczytać aplikacji. Sprawdź połączenie z internetem i odśwież stronę.");
+} else {
+  db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  db.auth.onAuthStateChange((_event, session) => {
+    const next = session?.user ?? null;
+    if (next && next.id === user?.id) return;      // np. samo odświeżenie tokenu
+    user = next;
+    setTimeout(() => user ? openApp() : showAuth(), 0); // poza callbackiem, zgodnie z dokumentacją Supabase
+  });
+}
+
+function fatal(text) { $("fatal").textContent = text; $("fatal").hidden = false; }
+
+// ---------- LOGOWANIE ----------
+function showAuth() {
+  $("appView").hidden = true; $("authView").hidden = false;
+}
+$("authSwitch").onclick = () => {
+  signUpMode = !signUpMode;
+  $("authBtn").textContent = signUpMode ? "Załóż konto" : "Zaloguj się";
+  $("authSwitch").textContent = signUpMode ? "Masz już konto? Zaloguj się" : "Nie masz konta? Zarejestruj się";
+  $("password").autocomplete = signUpMode ? "new-password" : "current-password";
+  $("authMsg").textContent = "";
+};
+$("authForm").onsubmit = async e => {
+  e.preventDefault();
+  const creds = { email: $("email").value.trim(), password: $("password").value };
+  $("authBtn").disabled = true; $("authMsg").textContent = "";
+  try {
+    const { data, error } = signUpMode
+      ? await db.auth.signUp({ ...creds, options: { emailRedirectTo: location.origin + location.pathname } })
+      : await db.auth.signInWithPassword(creds);
+    if (error) $("authMsg").textContent = authError(error);
+    else if (signUpMode && !data.session) $("authMsg").textContent = "Sprawdź skrzynkę i kliknij link potwierdzający, a potem się zaloguj.";
+    else $("password").value = "";
+  } catch { $("authMsg").textContent = "Brak połączenia. Spróbuj ponownie."; }
+  $("authBtn").disabled = false;
+};
+function authError(error) {
+  return ({
+    invalid_credentials: "Nieprawidłowy e-mail lub hasło.",
+    email_not_confirmed: "Najpierw potwierdź adres e-mail linkiem z wiadomości.",
+    user_already_exists: "Konto z tym adresem już istnieje. Zaloguj się.",
+    weak_password: "Hasło jest za słabe. Użyj dłuższego.",
+    over_email_send_rate_limit: "Wysłano zbyt wiele wiadomości. Spróbuj za godzinę.",
+    over_request_rate_limit: "Za dużo prób. Odczekaj chwilę.",
+  })[error.code] ?? "Nie udało się: " + error.message;
+}
+$("logout").onclick = () => db.auth.signOut({ scope: "local" });
+
+// ---------- DANE ----------
+async function openApp() {
+  $("fatal").hidden = true;
+  const [p, s, t] = await Promise.all([
+    db.from("players").select("id,name,club,position,price,last_round_points,total_points"),
+    db.from("game_settings").select("transfers_locked").eq("id", 1).single(),
+    db.from("user_teams").select("*").eq("user_id", user.id).maybeSingle(),
+  ]);
+  const error = p.error || s.error || t.error;
+  if (error) return fatal("Nie udało się pobrać danych gry: " + error.message);
+  players = new Map(p.data.map(x => [x.id, { ...x, price: Number(x.price) }]));
+  locked = s.data.transfers_locked;
+  myTeam = t.data;
+  loadSquad();
+  $("authView").hidden = true; $("appView").hidden = false;
+  showTab("squad");
+}
+function loadSquad() {
+  squad = Array(7).fill(null); captain = myTeam?.captain_id ?? null;
+  $("teamName").value = myTeam?.team_name ?? "";
+  for (const id of myTeam?.player_ids ?? []) {
+    const i = SLOTS.findIndex((slot, k) => slot.pos === players.get(id)?.position && squad[k] === null);
+    if (i >= 0) squad[i] = id;
+  }
+  $("saveMsg").textContent = "";
+}
+
+// ---------- ZAKŁADKI ----------
+function showTab(name) {
+  const isSquad = name === "squad";
+  $("squadTab").hidden = !isSquad; $("leagueTab").hidden = isSquad;
+  $("tabSquad").setAttribute("aria-selected", isSquad);
+  $("tabLeague").setAttribute("aria-selected", !isSquad);
+  window.scrollTo(0, 0);
+  isSquad ? renderSquad() : loadLeague();
+}
+$("tabSquad").onclick = () => showTab("squad");
+$("tabLeague").onclick = () => showTab("league");
+
+// ---------- MÓJ SKŁAD ----------
+const chosen = () => squad.filter(id => id !== null).map(id => players.get(id));
+const spent = () => chosen().reduce((sum, p) => sum + p.price, 0);
+
+function shirt(p, i) {
+  const libero = SLOTS[i].pos === "Libero";
+  const color = !p ? "border-2 border-dashed border-white/60 bg-black/20" : libero ? "bg-libero" : "bg-hall";
+  return `<button data-slot="${i}" class="relative h-24 rounded-lg px-1 text-center ${color} ${libero ? "col-start-2" : ""}">
+    ${p && p.id === captain ? `<span class="absolute -top-1.5 -right-1 rounded bg-ball text-hall font-head font-bold text-sm px-1.5" aria-label="kapitan">K x2</span>` : ""}
+    <span class="block text-xs text-white/85">${SLOTS[i].pos}</span>
+    <span class="block font-head font-bold ${p && surname(p.name).length > 8 ? "text-base" : "text-lg"} leading-tight break-words">${p ? esc(surname(p.name)) : "Wybierz"}</span>
+    <span class="block text-xs text-white/85 tabular-nums">${p ? mln(p.price) : "&nbsp;"}</span>
+  </button>`;
+}
+function renderSquad() {
+  for (const row of ["frontRow", "backRow", "liberoRow"])
+    $(row).innerHTML = SLOTS.map((s, i) => s.row === row ? shirt(players.get(squad[i]), i) : "").join("");
+  document.querySelectorAll("[data-slot]").forEach(b => b.onclick = () => openSlot(+b.dataset.slot));
+  $("budgetLeft").textContent = mln(BUDGET - spent());
+  $("budgetBar").style.width = (BUDGET - spent()) + "%";
+  $("myPoints").textContent = myTeam?.total_points ?? 0;
+  $("lockBanner").hidden = !locked;
+  $("teamName").disabled = locked;
+  $("saveBtn").disabled = locked || saving;
+  $("saveBtn").textContent = locked ? "Kolejka trwa – transfery zablokowane" : saving ? "Zapisuję…" : "Zapisz drużynę";
+}
+function blockReason(p, slot) {
+  const others = squad.filter((id, i) => id !== null && i !== slot).map(id => players.get(id));
+  if (others.some(o => o.id === p.id)) return "Już w składzie";
+  if (others.filter(o => o.club === p.club).length >= MAX_PER_CLUB) return "Limit 3 z klubu";
+  if (others.reduce((s, o) => s + o.price, 0) + p.price > BUDGET) return "Za drogi";
+  return "";
+}
+function openSlot(i) {
+  const current = players.get(squad[i]);
+  const list = [...players.values()].filter(p => p.position === SLOTS[i].pos && p.id !== squad[i]).sort((a, b) => b.price - a.price);
+  const actions = !current ? "" : `<div class="mb-4 rounded-lg bg-hall p-3">
+      <p class="font-head font-bold text-xl">${esc(current.name)}</p>
+      <p class="text-sm text-mute">${esc(current.club)}, ostatni mecz ${current.last_round_points} pkt, sezon ${current.total_points} pkt</p>
+      ${locked ? "" : `<div class="mt-3 grid grid-cols-2 gap-2">
+        <button id="makeCaptain" class="rounded-lg bg-ball text-hall font-semibold py-3 disabled:bg-line disabled:text-mute" ${current.id === captain ? "disabled" : ""}>${current.id === captain ? "Jest kapitanem" : "Ustaw kapitanem"}</button>
+        <button id="removePlayer" class="rounded-lg border border-line py-3">Usuń ze składu</button></div>`}
+    </div>`;
+  const rows = locked ? "" : list.map(p => {
+    const why = blockReason(p, i);
+    return `<li><button data-pick="${p.id}" ${why ? "disabled" : ""} class="w-full flex items-center justify-between gap-3 py-3 text-left disabled:opacity-55">
+      <span class="min-w-0"><span class="block font-semibold">${esc(p.name)}</span><span class="block text-sm text-mute">${esc(p.club)}</span></span>
+      <span class="shrink-0 text-right tabular-nums"><span class="block font-head font-bold text-lg">${mln(p.price)}</span><span class="block text-sm ${why ? "text-ball" : "text-mute"}">${why || p.total_points + " pkt"}</span></span>
+    </button></li>`;
+  }).join("");
+  openSheet(SLOTS[i].pos, actions + (locked ? `<p class="text-mute">Kolejka trwa – transfery zablokowane</p>` : `<ul class="divide-y divide-line">${rows}</ul>`));
+
+  const done = () => { $("sheet").close(); $("saveMsg").textContent = "Masz niezapisane zmiany."; renderSquad(); };
+  document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
+    if (squad[i] === captain) captain = null;
+    squad[i] = +b.dataset.pick; done();
+  });
+  if ($("makeCaptain")) $("makeCaptain").onclick = () => { captain = squad[i]; done(); };
+  if ($("removePlayer")) $("removePlayer").onclick = () => { if (squad[i] === captain) captain = null; squad[i] = null; done(); };
+}
+$("saveBtn").onclick = async () => {
+  const say = text => { $("saveMsg").textContent = text; };
+  const team_name = $("teamName").value.trim();
+  if (team_name.length < 3) { say("Podaj nazwę drużyny (3–30 znaków)."); return $("teamName").focus(); }
+  if (squad.includes(null)) return say(`Uzupełnij skład – brakuje: ${squad.filter(x => x === null).length}.`);
+  if (!squad.includes(captain)) return say("Wybierz kapitana – dotknij zawodnika na boisku.");
+
+  saving = true; renderSquad(); say("");
+  const row = { team_name, player_ids: [...squad], captain_id: captain };
+  try {
+    const query = myTeam
+      ? db.from("user_teams").update(row).eq("user_id", user.id)
+      : db.from("user_teams").insert({ ...row, user_id: user.id });
+    const { data, error } = await query.select().single();
+    if (error) {
+      if (error.message.includes("transfery zablokowane")) locked = true;
+      say("Nie zapisano: " + error.message);
+    } else { myTeam = data; say("Drużyna zapisana."); }
+  } catch { say("Brak połączenia. Spróbuj ponownie."); }
+  saving = false; renderSquad();
+};
+
+// ---------- TABELA LIGI ----------
+async function loadLeague() {
+  $("leagueList").innerHTML = `<li class="py-4 text-mute">Wczytuję tabelę…</li>`;
+  const [t, p] = await Promise.all([
+    db.from("user_teams").select("*").order("total_points", { ascending: false }).order("team_name").limit(1000),
+    db.from("players").select("id,last_round_points,total_points"),
+  ]);
+  if (t.error || p.error) {
+    $("leagueList").innerHTML = `<li class="py-4 text-mute">Nie udało się pobrać tabeli. Otwórz zakładkę ponownie.</li>`;
+    return;
+  }
+  p.data.forEach(x => Object.assign(players.get(x.id) ?? {}, x));
+  league = t.data;
+  myTeam = league.find(x => x.user_id === user?.id) ?? myTeam;
+  $("leagueList").innerHTML = league.map((team, i) => {
+    const place = league.findIndex(x => x.total_points === team.total_points) + 1; // remis = to samo miejsce
+    const mine = team.user_id === user?.id;
+    return `<li><button data-team="${i}" class="w-full flex items-center gap-3 py-3 text-left ${mine ? "text-ball" : ""}">
+      <span class="w-8 shrink-0 font-head font-bold text-2xl tabular-nums">${place}</span>
+      <span class="min-w-0 flex-1"><span class="block font-semibold break-words">${esc(team.team_name)}${mine ? " (Ty)" : ""}</span>
+        <span class="block text-sm text-mute">Kapitan: ${esc(players.get(team.captain_id)?.name ?? "brak")}</span></span>
+      <span class="shrink-0 font-head font-bold text-2xl tabular-nums">${team.total_points} <span class="text-sm">pkt</span></span>
+    </button></li>`;
+  }).join("") || `<li class="py-4 text-mute">Nikt jeszcze nie zapisał drużyny. Bądź pierwszy!</li>`;
+  document.querySelectorAll("[data-team]").forEach(b => b.onclick = () => openTeam(league[+b.dataset.team]));
+}
+function openTeam(team) {
+  const order = ["Rozgrywający", "Atakujący", "Przyjmujący", "Środkowy", "Libero"];
+  const list = team.player_ids.map(id => players.get(id)).filter(Boolean).sort((a, b) => order.indexOf(a.position) - order.indexOf(b.position));
+  openSheet(team.team_name, `<p><span class="font-head font-bold text-4xl text-ball tabular-nums">${team.total_points}</span> pkt drużyny</p>
+    <table class="mt-3 w-full text-left"><thead class="text-sm text-mute"><tr><th class="font-normal pb-1">Zawodnik</th><th class="font-normal pb-1 text-right">Ostatni mecz</th><th class="font-normal pb-1 pl-3 text-right">Sezon</th></tr></thead>
+    <tbody class="divide-y divide-line">${list.map(p => `<tr>
+      <td class="py-2 pr-2"><span class="font-semibold">${esc(p.name)}</span>${p.id === team.captain_id ? ` <span class="rounded bg-ball text-hall font-head font-bold text-sm px-1.5">K x2</span>` : ""}<span class="block text-sm text-mute">${p.position}, ${esc(p.club)}</span></td>
+      <td class="py-2 text-right tabular-nums">${p.last_round_points}</td><td class="py-2 pl-3 text-right tabular-nums">${p.total_points}</td></tr>`).join("")}</tbody></table>
+    <p class="mt-3 text-sm text-mute">Punkty zawodników bez mnożnika kapitana. Drużyna zbiera punkty od chwili, gdy zawodnik jest w składzie.</p>`);
+}
+
+// ---------- PANEL DOLNY ----------
+function openSheet(title, html) {
+  $("sheetTitle").textContent = title; $("sheetBody").innerHTML = html;
+  $("sheet").showModal(); $("sheet").scrollTop = 0;
+}
+$("sheetClose").onclick = () => $("sheet").close();
+$("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").close(); };
+</script>
+</body>
+</html>
+<!-- KONIEC BLOK 2 -->
